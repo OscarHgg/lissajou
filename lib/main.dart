@@ -144,6 +144,7 @@ class _GameRootState extends State<GameRoot> {
       _showRelicSelect     = false;
       _pendingRelicOffer   = null;
     });
+    _game.currentFloor = run.floor;
     _game.loadRogueFloor(result);
   }
 
@@ -152,7 +153,16 @@ class _GameRootState extends State<GameRoot> {
     run.advanceFloor();
     _game.updateRelics(run.relics);
     final result = generateRogueFloor(run.floor, run.floorSeed);
+    _game.currentFloor = run.floor;
     _game.loadRogueFloor(result);
+    setState(() {}); // rebuild to update background color for new floor
+  }
+
+  Color _backgroundForFloor(int floor) {
+    // Start light, darken with depth.
+    final t = (floor / 10.0).clamp(0.0, 0.8); // max 80% darkened
+    const base = Color(0xFFCDD9E5);
+    return Color.lerp(base, const Color(0xFF1A1A2A), t)!;
   }
 
   void _endRoguelikeRun() {
@@ -173,7 +183,7 @@ class _GameRootState extends State<GameRoot> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFCDD9E5),
+      backgroundColor: _backgroundForFloor(_game.currentFloor),
       body: Stack(
         children: [
           GameWidget(game: _game),

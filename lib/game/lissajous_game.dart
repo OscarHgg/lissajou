@@ -279,7 +279,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   DescentHole? _activeEncounter;
   List<EnemyBody> _enemyBodies = [];
   List<EnemyAI> _enemyAIs = [];
-  GoalTile? _encounterExit;
+  DescentHoleTile? _encounterExitHole;
 
   // Entry animation state.
   GamePhase _postCountdownPhase = GamePhase.playing;
@@ -313,6 +313,9 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   /// Set after marble falls into a Floor 0 school showcase hole.
   /// main.dart reads this to grant the starter relic before advancing.
   RelicSchool? pendingStarterSchool;
+
+  /// Current roguelike floor number — used by main.dart for background darkening.
+  int currentFloor = 0;
 
   /// Call at the start of a new roguelike run to reset run-scoped state.
   void initRun(List<RelicType> relics) {
@@ -480,7 +483,12 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     if (_isoWorld!.marble?.state == MarbleState.done) {
       final hole = _pendingDescentHole!;
       _pendingDescentHole = null;
-      if (hole.isExit) {
+      if (_activeEncounter != null) {
+        // Falling through encounter exit hole — encounter cleared.
+        final enc = _activeEncounter!;
+        _setPhase(GamePhase.complete); // pause physics
+        onEncounterCleared?.call(enc, enc.reward!);
+      } else if (hole.isExit) {
         // Store starterSchool for Floor 0 school showcase holes.
         pendingStarterSchool = hole.starterSchool;
         // Exit hole — advance to next floor.
@@ -882,14 +890,25 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       final comma = key.indexOf(',');
       final gx = int.parse(key.substring(0, comma)).toDouble();
       final gy = int.parse(key.substring(comma + 1)).toDouble();
-      _isoWorld!.floors.add(FloorTile(gx, gy, 0.0, false, true));
+      _isoWorld!.floors.add(FloorTile(gx, gy, 0.0, false));
     }
     _isoWorld!.floors.sort((a, b) => a.depth.compareTo(b.depth));
 
-    // Exit tile — standard cyan goal at the right edge.
-    _encounterExit = GoalTile(wx: enc.exitPosition.x, wy: enc.exitPosition.y);
-    _isoWorld!.goal = _encounterExit;
-    _goalWorldPos = enc.exitPosition.clone();
+    // Exit tile — descent hole at the right edge (consistent with floor holes).
+    final exitGx = enc.exitPosition.x / 2;
+    final exitGy = enc.exitPosition.y / 2;
+    _encounterExitHole = DescentHoleTile(exitGx, exitGy);
+    _isoWorld!.goal = null;
+    _goalWorldPos = null;
+    // Remove the floor tile under the exit hole so the void shows through.
+    _isoWorld!.floors.removeWhere(
+        (f) => f.gx.round() == exitGx.round() && f.gy.round() == exitGy.round());
+    // Add descent hole visual marker.
+    _isoWorld!.descentGoalTiles.add(GoalTile(
+      wx: enc.exitPosition.x,
+      wy: enc.exitPosition.y,
+      isHole: true,
+    ));
 
     // Teleport marble to arena entry.
     _marbleBody!.body.setTransform(enc.marbleEntry.clone(), 0);
@@ -1126,14 +1145,15 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       return;
     }
 
-    // Marble reached exit → encounter cleared.
-    if (_encounterExit != null && _encounterExit!.marbleInRange(pos) &&
-        marbleBody.linearVelocity.length < 1.5) {
-      marbleBody.body.linearDamping = 20.0;
-      marbleBody.body.linearVelocity.setZero();
-      final hole = _activeEncounter!;
-      _setPhase(GamePhase.complete); // pause physics
-      onEncounterCleared?.call(hole, hole.reward!);
+    // Marble reached exit descent hole → fall animation, then encounter cleared.
+    if (_encounterExitHole != null && _encounterExitHole!.inRange(pos)) {
+      final renderer = _isoWorld!.marble;
+      if (renderer != null && renderer.state == MarbleState.rolling) {
+        renderer.startFall(Vector2.zero()); // fall straight down (hole)
+        _setPhase(GamePhase.descending);
+        // Store encounter hole so _tickDescending can fire onEncounterCleared.
+        _pendingDescentHole = _activeEncounter;
+      }
     }
   }
 
@@ -1249,7 +1269,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _holeData.clear();
     _isoWorld!.descentGoalTiles.clear();
     _activeEncounter      = null;
-    _encounterExit        = null;
+    _encounterExitHole    = null;
     // 3-sync ability cleanup.
     if (_activeAbilityEffect == RelicSchool.ghost) {
       _setMarbleCollision(true);

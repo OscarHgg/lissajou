@@ -12,7 +12,7 @@ class DescentHoleTile {
   double _time = 0;
 
   /// World-unit radius within which the marble triggers descent.
-  static const double activationRange = 1.8;
+  static const double activationRange = 1.0;
 
   DescentHoleTile(this.gx, this.gy);
 
