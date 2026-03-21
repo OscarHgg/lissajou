@@ -1,7 +1,7 @@
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'game/lissajous_game.dart';
+import 'game/orbfall_game.dart';
 import 'roguelike/encounter_data.dart';
 import 'roguelike/maze_generator.dart';
 import 'roguelike/relic.dart';
@@ -21,11 +21,11 @@ void main() {
     DeviceOrientation.portraitDown,
   ]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  runApp(const LissajousApp());
+  runApp(const OrbfallApp());
 }
 
-class LissajousApp extends StatelessWidget {
-  const LissajousApp({super.key});
+class OrbfallApp extends StatelessWidget {
+  const OrbfallApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +44,7 @@ class GameRoot extends StatefulWidget {
 }
 
 class _GameRootState extends State<GameRoot> {
-  late final LissajousGame _game;
+  late final OrbfallGame _game;
   bool _showMenu = true;
 
   // ── Roguelike state ───────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ class _GameRootState extends State<GameRoot> {
   @override
   void initState() {
     super.initState();
-    _game = LissajousGame();
+    _game = OrbfallGame();
     _game.onPhaseChange      = _onPhaseChange;
     _game.onLevelComplete    = _onLevelComplete;
     _game.onEncounterCleared = _onEncounterCleared;

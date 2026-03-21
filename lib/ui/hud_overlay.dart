@@ -3,12 +3,12 @@ import 'dart:math' as math;
 import 'package:flame_forge2d/flame_forge2d.dart' show Vector2;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../game/lissajous_game.dart';
+import '../game/orbfall_game.dart';
 import '../roguelike/relic.dart';
 import '../roguelike/relic_school.dart';
 
 class HudOverlay extends StatefulWidget {
-  final LissajousGame game;
+  final OrbfallGame game;
   const HudOverlay({super.key, required this.game});
 
   @override
@@ -25,7 +25,7 @@ class _HudOverlayState extends State<HudOverlay> {
     _ticker = Stream.periodic(const Duration(milliseconds: 50));
   }
 
-  Widget _buildSchoolIndicator(LissajousGame game) {
+  Widget _buildSchoolIndicator(OrbfallGame game) {
     final relics = game.activeRelics;
     if (relics.isEmpty) return const SizedBox.shrink();
 
@@ -62,7 +62,7 @@ class _HudOverlayState extends State<HudOverlay> {
     );
   }
 
-  Widget _buildCooldownRing(LissajousGame game) {
+  Widget _buildCooldownRing(OrbfallGame game) {
     if (!game.hasActiveAbility) return const SizedBox.shrink();
 
     final school = game.activeAbilitySchool!;

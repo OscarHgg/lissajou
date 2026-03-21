@@ -240,8 +240,8 @@ class _IsoRenderComponent extends Component {
 
 // ── Main game ─────────────────────────────────────────────────────────────────
 
-class LissajousGame extends Forge2DGame with TapCallbacks {
-  LissajousGame() : super(gravity: Vector2.zero(), zoom: 10.0);
+class OrbfallGame extends Forge2DGame with TapCallbacks {
+  OrbfallGame() : super(gravity: Vector2.zero(), zoom: 10.0);
 
   final TiltController _tilt = TiltController();
   IsoWorld? _isoWorld;
@@ -1435,7 +1435,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
 // ── Procedural island generation ──────────────────────────────────────────────
 
 /// Generates an irregular island of grid-space tile positions using a
-/// Lissajous-inspired polar boundary: r(θ) = baseR + Σ aᵢ·sin(fᵢ·θ + φᵢ).
+/// Orbfall-inspired polar boundary: r(θ) = baseR + Σ aᵢ·sin(fᵢ·θ + φᵢ).
 /// Prime-numbered frequencies give aperiodic, organic shapes.
 Set<String> _generateIslandTiles(
     int seed, Vector2 marbleStart, Vector2 goalPos) {

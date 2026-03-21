@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.oscar" "\0"
-            VALUE "FileDescription", "lissajou" "\0"
+            VALUE "FileDescription", "orbfall" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "lissajou" "\0"
+            VALUE "InternalName", "orbfall" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.oscar. All rights reserved." "\0"
-            VALUE "OriginalFilename", "lissajou.exe" "\0"
-            VALUE "ProductName", "lissajou" "\0"
+            VALUE "OriginalFilename", "orbfall.exe" "\0"
+            VALUE "ProductName", "orbfall" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

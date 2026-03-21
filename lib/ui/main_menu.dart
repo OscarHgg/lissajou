@@ -23,7 +23,7 @@ class MainMenu extends StatelessWidget {
             children: [
               const Spacer(flex: 2),
               Text(
-                'LISSAJOUS',
+                'ORBFALL',
                 style: GoogleFonts.spaceMono(
                   fontSize: 36,
                   fontWeight: FontWeight.bold,

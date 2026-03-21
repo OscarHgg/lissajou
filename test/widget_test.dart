@@ -3,7 +3,7 @@ import 'package:lissajou/main.dart';
 
 void main() {
   testWidgets('App launches smoke test', (WidgetTester tester) async {
-    await tester.pumpWidget(const LissajousApp());
-    expect(find.byType(LissajousApp), findsOneWidget);
+    await tester.pumpWidget(const OrbfallApp());
+    expect(find.byType(OrbfallApp), findsOneWidget);
   });
 }
