@@ -274,10 +274,9 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   GamePhase _postCountdownPhase = GamePhase.playing;
   DescentHole? _pendingDescentHole;
 
-  // Steel marble (ironCladding relic): active for a limited duration.
-  bool _steelActive = false;
-  double _steelTimer = 0;
-  static const double _steelDuration = 5.0;
+  // 3-sync ability effect state.
+  double _abilityTimer = 0.0;
+  RelicSchool? _activeAbilityEffect;
 
   // Tile chisel (tileChisel relic): 3 removals per run.
   int _chiselCharges = 3;
@@ -371,6 +370,20 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     super.update(dt);
     _tilt.update(dt);
     synergy.update(dt);
+
+    // 3-sync ability timer.
+    if (_abilityTimer > 0) {
+      _abilityTimer -= dt;
+      // While wave shockwave is active, stun enemies with high damping.
+      if (_activeAbilityEffect == RelicSchool.wave) {
+        for (final enemy in _enemyBodies) {
+          if (enemy.isAlive) enemy.body.linearDamping = 20.0;
+        }
+      }
+      if (_abilityTimer <= 0) {
+        _deactivateAbilityEffect();
+      }
+    }
 
     switch (_phase) {
       case GamePhase.countdown:
@@ -605,13 +618,28 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
 
   @override
   void onTapDown(TapDownEvent event) {
+    // 3-sync ability activation — takes priority over all other tap logic.
+    if (_phase == GamePhase.playing || _phase == GamePhase.encounter) {
+      if (synergy.tryActivate()) {
+        final school = synergy.activeSchool!;
+        switch (school) {
+          case RelicSchool.wave:
+            _activateWaveShockwave();
+          case RelicSchool.steel:
+            _activateSteelCharge();
+          case RelicSchool.ghost:
+            _activateGhostPhase();
+          case RelicSchool.nature:
+            _activateNatureVines();
+          case RelicSchool.legendary:
+            break;
+        }
+        return; // consume the tap
+      }
+    }
+
     // Encounter-mode tap: activate steel marble or remove a tile with chisel.
     if (_phase == GamePhase.encounter) {
-      if (_hasRelic(RelicType.ironCladding) && !_steelActive) {
-        _steelActive = true;
-        _steelTimer = _steelDuration;
-        return;
-      }
       if (_hasRelic(RelicType.tileChisel) && _chiselCharges > 0) {
         final camOffset = _isoWorld!.cameraOffset;
         final wx = event.localPosition.x - camOffset.x;
@@ -794,10 +822,6 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     // Hide descent holes during encounter.
     _isoWorld!.descentGoalTiles.clear();
 
-    // Steel timer resets each encounter.
-    _steelActive = false;
-    _steelTimer = 0;
-
     // Re-zero tilt from the device's current resting angle.
     _tilt.recalibrate();
     // Entry animation: marble drops from above, then encounter starts.
@@ -807,16 +831,96 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _setPhase(GamePhase.countdown);
   }
 
+  // ── 3-sync ability methods ──────────────────────────────────────────────────
+
+  void _activateWaveShockwave() {
+    final mPos = _marbleBody?.body.position;
+    if (mPos == null) return;
+    for (final enemy in _enemyBodies) {
+      if (!enemy.isAlive) continue;
+      final diff = enemy.worldPosition - mPos;
+      final dist = diff.length;
+      if (dist > 0.1 && dist < 20.0) {
+        enemy.body.applyLinearImpulse(
+            diff.normalized() * (25.0 / (1 + dist * 0.2)));
+      }
+    }
+    _abilityTimer = 2.0;
+    _activeAbilityEffect = RelicSchool.wave;
+  }
+
+  void _activateSteelCharge() {
+    final vel = _marbleBody?.body.linearVelocity;
+    if (vel == null) return;
+    if (vel.length < 0.5) {
+      final gravity = _marbleBody!.body.world.gravity;
+      if (gravity.length > 0.1) {
+        _marbleBody!.body.applyLinearImpulse(gravity.normalized() * 15.0);
+      }
+    } else {
+      _marbleBody!.body.linearVelocity = vel.normalized() * 20.0;
+    }
+    _abilityTimer = 2.0;
+    _activeAbilityEffect = RelicSchool.steel;
+  }
+
+  void _activateGhostPhase() {
+    _abilityTimer = 3.0;
+    _activeAbilityEffect = RelicSchool.ghost;
+    _setMarbleCollision(false);
+  }
+
+  void _activateNatureVines() {
+    _abilityTimer = 5.0;
+    _activeAbilityEffect = RelicSchool.nature;
+    for (final enemy in _enemyBodies) {
+      if (enemy.isAlive) {
+        enemy.body.linearDamping = 10.0;
+      }
+    }
+  }
+
+  void _setMarbleCollision(bool enabled) {
+    final body = _marbleBody?.body;
+    if (body == null) return;
+    for (final fixture in body.fixtures) {
+      fixture.setSensor(!enabled);
+    }
+  }
+
+  void _deactivateAbilityEffect() {
+    switch (_activeAbilityEffect) {
+      case RelicSchool.wave:
+        for (final enemy in _enemyBodies) {
+          if (enemy.isAlive) {
+            enemy.body.linearDamping = _defaultDampingForEnemy(enemy.enemyType);
+          }
+        }
+      case RelicSchool.ghost:
+        _setMarbleCollision(true);
+      case RelicSchool.nature:
+        for (final enemy in _enemyBodies) {
+          if (enemy.isAlive) {
+            enemy.body.linearDamping = _defaultDampingForEnemy(enemy.enemyType);
+          }
+        }
+      default:
+        break;
+    }
+    _activeAbilityEffect = null;
+  }
+
+  double _defaultDampingForEnemy(EnemyType type) {
+    return type == EnemyType.sentinel ? 1.5 : 0.8;
+  }
+
+  bool get isAbilityActive => _activeAbilityEffect != null;
+  RelicSchool? get activeAbilityEffect => _activeAbilityEffect;
+
   void _tickEncounter(double dt) {
     final marbleBody = _marbleBody;
     if (marbleBody == null) return;
     final pos = marbleBody.worldPosition;
-
-    // Steel marble timer.
-    if (_steelActive) {
-      _steelTimer -= dt;
-      if (_steelTimer <= 0) _steelActive = false;
-    }
 
     // Update enemy AIs.
     for (final ai in _enemyAIs) {
@@ -839,8 +943,8 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       }
     }
 
-    // Steel marble: bounce nearby enemies off arena.
-    if (_steelActive) {
+    // Steel charge (3-sync): knockback enemies on contact while active.
+    if (_activeAbilityEffect == RelicSchool.steel) {
       for (final enemy in _enemyBodies) {
         if (!enemy.isAlive) continue;
         final diff = enemy.worldPosition - pos;
@@ -975,8 +1079,12 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _isoWorld!.descentGoalTiles.clear();
     _activeEncounter      = null;
     _encounterExit        = null;
-    _steelActive          = false;
-    _steelTimer           = 0;
+    // 3-sync ability cleanup.
+    if (_activeAbilityEffect == RelicSchool.ghost) {
+      _setMarbleCollision(true);
+    }
+    _abilityTimer         = 0.0;
+    _activeAbilityEffect  = null;
     _postCountdownPhase   = GamePhase.playing;
     _pendingDescentHole   = null;
   }
