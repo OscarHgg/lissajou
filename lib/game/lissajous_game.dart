@@ -8,6 +8,8 @@ import '../levels/level_data.dart';
 import '../roguelike/encounter_data.dart';
 import '../roguelike/encounter_generator.dart';
 import '../roguelike/relic.dart';
+import '../roguelike/relic_school.dart';
+import '../roguelike/synergy_manager.dart';
 import 'components/bridge_tile.dart';
 import 'components/descent_hole_tile.dart';
 import 'components/enemy_body.dart';
@@ -251,6 +253,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
 
   // ── Relic state ──────────────────────────────────────────────────────────────
   List<RelicType> activeRelics = [];
+  final SynergyManager synergy = SynergyManager();
   bool _ghostConsumed = false;
   double _rampForce = _baseRampForce;
   double _waveExciteMultiplier = 1.0;
@@ -284,6 +287,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   /// Call at the start of a new roguelike run to reset run-scoped state.
   void initRun(List<RelicType> relics) {
     activeRelics = List.of(relics);
+    synergy.updateRelics(relics);
     _ghostConsumed = false;
     _chiselCharges = 3;
   }
@@ -291,6 +295,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   /// Update relics between floors (ghost NOT reset — it persists for the run).
   void updateRelics(List<RelicType> relics) {
     activeRelics = List.of(relics);
+    synergy.updateRelics(relics);
   }
 
   bool _useGyroscope    = false;
@@ -327,6 +332,12 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   int  get interferenceMaxCharges => _maxCharges;
   int  get interferenceNextTap   => _interferenceNextTap; // 0=A, 1=B
 
+  // Synergy getters — used by HudOverlay for ability button.
+  bool        get hasActiveAbility      => synergy.activeSchool != null;
+  RelicSchool? get activeAbilitySchool  => synergy.activeSchool;
+  double      get abilityCooldownFraction => synergy.cooldownFraction;
+  bool        get canActivateAbility    => synergy.canActivate;
+
 
   @override
   Color backgroundColor() => const Color(0xFFCDD9E5);
@@ -359,6 +370,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   void update(double dt) {
     super.update(dt);
     _tilt.update(dt);
+    synergy.update(dt);
 
     switch (_phase) {
       case GamePhase.countdown:
@@ -1038,8 +1050,11 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _rampForce = _hasRelic(RelicType.denseCore) ? _baseRampForce * 0.5 : _baseRampForce;
     _waveExciteMultiplier = _hasRelic(RelicType.resonantSkin) ? 1.5 : 1.0;
 
-    // Wave field — gyro levels don't use waves; tilt is the sole driver.
-    if (!data.useGyroscope) {
+    // Wave field — hand-crafted levels always get waves; gyro levels only if
+    // the player has collected Wave-school relics (synergy unlocks the field).
+    final bool createWaveField = !data.useGyroscope ||
+        synergy.schoolCount(RelicSchool.wave) > 0;
+    if (createWaveField) {
       if (data.useInterference) {
         // Include bridge tiles in the wave field so pulses can propagate
         // through the gap — otherwise heightAt() always returns 0 there.
@@ -1049,6 +1064,9 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       } else {
         _isoWorld!.waveField = WaveField(_islandTiles);
       }
+    } else {
+      _isoWorld!.waveField  = null;
+      _isoWorld!.waveFieldB = null;
     }
     _useInterference = data.useInterference;
 
