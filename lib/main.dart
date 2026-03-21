@@ -66,9 +66,13 @@ class _GameRootState extends State<GameRoot> {
 
   void _onPhaseChange(GamePhase phase) {
     if (!mounted) return;
-    setState(() {
-      _showMenu = phase == GamePhase.menu;
-      if (phase == GamePhase.lost) _showRunSummary = true;
+    // Defer setState to avoid calling it during the game's update/layout pass.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _showMenu = phase == GamePhase.menu;
+        if (phase == GamePhase.lost) _showRunSummary = true;
+      });
     });
   }
 
