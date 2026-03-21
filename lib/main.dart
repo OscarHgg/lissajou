@@ -5,8 +5,10 @@ import 'game/lissajous_game.dart';
 import 'roguelike/encounter_data.dart';
 import 'roguelike/maze_generator.dart';
 import 'roguelike/relic.dart';
+import 'roguelike/relic_offering.dart';
 import 'roguelike/run_state.dart';
 import 'ui/encounter_result_overlay.dart';
+import 'ui/relic_select_overlay.dart';
 import 'ui/hud_overlay.dart';
 import 'ui/main_menu.dart';
 import 'ui/run_summary_overlay.dart';
@@ -49,6 +51,8 @@ class _GameRootState extends State<GameRoot> {
   bool _showRunSummary     = false;
   bool _showEncounterResult = false;
   RelicType? _pendingEncounterReward;
+  List<Relic>? _pendingRelicOffer;
+  bool _showRelicSelect = false;
 
   @override
   void initState() {
@@ -69,6 +73,25 @@ class _GameRootState extends State<GameRoot> {
 
   void _onLevelComplete(double elapsed, int stars) {
     if (!mounted) return;
+    final run = _runState!;
+    final offer = buildRelicOffer(
+      owned: run.relics,
+      seed: run.floorSeed ^ 0xABCD,
+    );
+    setState(() {
+      _pendingRelicOffer = offer;
+      _showRelicSelect = true;
+    });
+  }
+
+  void _onRelicSelected(RelicType type) {
+    final run = _runState!;
+    run.collectRelic(type);
+    _game.updateRelics(run.relics);
+    setState(() {
+      _showRelicSelect = false;
+      _pendingRelicOffer = null;
+    });
     _advanceRoguelikeFloor();
   }
 
@@ -94,6 +117,8 @@ class _GameRootState extends State<GameRoot> {
       _showMenu            = false;
       _showRunSummary      = false;
       _showEncounterResult = false;
+      _showRelicSelect     = false;
+      _pendingRelicOffer   = null;
     });
     _game.loadRogueFloor(result);
   }
@@ -110,6 +135,8 @@ class _GameRootState extends State<GameRoot> {
     setState(() {
       _showRunSummary      = false;
       _showEncounterResult = false;
+      _showRelicSelect     = false;
+      _pendingRelicOffer   = null;
       _runState            = null;
     });
     _game.returnToMenu();
@@ -134,6 +161,11 @@ class _GameRootState extends State<GameRoot> {
                 setState(() => _showEncounterResult = false);
                 _advanceRoguelikeFloor();
               },
+            ),
+          if (_showRelicSelect && _pendingRelicOffer != null)
+            RelicSelectOverlay(
+              offers: _pendingRelicOffer!,
+              onSelected: _onRelicSelected,
             ),
           if (_showRunSummary)
             RunSummaryOverlay(
