@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flame_forge2d/flame_forge2d.dart' show Vector2;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../game/lissajous_game.dart';
+import '../roguelike/relic.dart';
+import '../roguelike/relic_school.dart';
 
 class HudOverlay extends StatefulWidget {
   final LissajousGame game;
@@ -19,6 +23,75 @@ class _HudOverlayState extends State<HudOverlay> {
     super.initState();
     // Rebuild every frame by listening to game ticks via a periodic stream
     _ticker = Stream.periodic(const Duration(milliseconds: 50));
+  }
+
+  Widget _buildSchoolIndicator(LissajousGame game) {
+    final relics = game.activeRelics;
+    if (relics.isEmpty) return const SizedBox.shrink();
+
+    final groups = <RelicSchool, int>{};
+    for (final type in relics) {
+      final school = relicFor(type).school;
+      groups[school] = (groups[school] ?? 0) + 1;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: groups.entries.map((e) {
+        final meta = schoolMeta[e.key]!;
+        final has2 = e.value >= 2;
+        final has3 = e.value >= 3;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: meta.color.withValues(alpha: 0.2),
+            border: Border.all(
+                color: meta.color.withValues(alpha: has2 ? 0.8 : 0.3)),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            '${meta.name.toUpperCase()} x${e.value}${has3 ? " ⚡" : has2 ? " +" : ""}',
+            style: TextStyle(
+                color: meta.color,
+                fontSize: 10,
+                fontWeight: FontWeight.bold),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildCooldownRing(LissajousGame game) {
+    if (!game.hasActiveAbility) return const SizedBox.shrink();
+
+    final school = game.activeAbilitySchool!;
+    final meta = schoolMeta[school]!;
+    final fraction = game.abilityCooldownFraction;
+    final ready = game.canActivateAbility;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 56,
+          height: 56,
+          child: CustomPaint(
+            painter: _CooldownRingPainter(
+              fraction: fraction,
+              color: meta.color,
+              ready: ready,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          ready ? 'TAP' : '',
+          style: TextStyle(
+              color: meta.color, fontSize: 10, fontWeight: FontWeight.bold),
+        ),
+      ],
+    );
   }
 
   String _formatTime(double seconds) {
@@ -135,15 +208,22 @@ class _HudOverlayState extends State<HudOverlay> {
                   child: _TiltIndicator(gravity: widget.game.tiltGravity),
                 ),
 
-              // Bottom-left: interference charge pips (only for interference levels)
-              if (widget.game.showInterference && isPlaying)
+              // Top-left (below hint): school indicator pills
+              if (phase != GamePhase.menu && isPlaying)
                 Positioned(
-                  bottom: 24,
-                  left: 20,
-                  child: _InterferenceIndicator(
-                    charges:    widget.game.interferenceCharges,
-                    maxCharges: widget.game.interferenceMaxCharges,
-                    nextTap:    widget.game.interferenceNextTap,
+                  top: widget.game.hintText.isNotEmpty ? 80 : 56,
+                  left: 16,
+                  child: _buildSchoolIndicator(widget.game),
+                ),
+
+              // Bottom-center-left: cooldown ring
+              if (isPlaying)
+                Positioned(
+                  bottom: 80,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _buildCooldownRing(widget.game),
                   ),
                 ),
 
@@ -197,61 +277,56 @@ class _HudOverlayState extends State<HudOverlay> {
   }
 }
 
-// ── Interference charge indicator ─────────────────────────────────────────────
+// ── Cooldown ring painter ────────────────────────────────────────────────────
 
-class _InterferenceIndicator extends StatelessWidget {
-  final int charges;
-  final int maxCharges;
-  final int nextTap; // 0 = next pulse is A (cyan), 1 = B (amber)
+class _CooldownRingPainter extends CustomPainter {
+  final double fraction; // 1.0 = full cooldown, 0.0 = ready
+  final Color color;
+  final bool ready;
 
-  const _InterferenceIndicator({
-    required this.charges,
-    required this.maxCharges,
-    required this.nextTap,
+  _CooldownRingPainter({
+    required this.fraction,
+    required this.color,
+    required this.ready,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          nextTap == 0 ? 'PULSE  A' : 'PULSE  B',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 9,
-            letterSpacing: 1.5,
-            color: nextTap == 0
-                ? const Color(0xFF00E5FF).withValues(alpha: 0.75)
-                : const Color(0xFFFFAB40).withValues(alpha: 0.75),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(maxCharges, (i) {
-            final filled = i < charges;
-            return Container(
-              width: 14,
-              height: 14,
-              margin: const EdgeInsets.only(right: 5),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: filled
-                    ? const Color(0xFF00E5FF).withValues(alpha: 0.85)
-                    : const Color(0xFF00E5FF).withValues(alpha: 0.15),
-                border: Border.all(
-                  color: const Color(0xFF00E5FF).withValues(alpha: 0.4),
-                  width: 1,
-                ),
-              ),
-            );
-          }),
-        ),
-      ],
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 3;
+
+    // Background ring
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = color.withValues(alpha: 0.15)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4,
     );
+
+    // Progress arc
+    final sweepAngle = (1.0 - fraction) * 2 * math.pi;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      sweepAngle,
+      false,
+      Paint()
+        ..color = ready ? color : color.withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (ready) {
+      canvas.drawCircle(center, 6, Paint()..color = color);
+    }
   }
+
+  @override
+  bool shouldRepaint(covariant _CooldownRingPainter old) =>
+      old.fraction != fraction || old.ready != ready;
 }
 
 // ── Tilt indicator ────────────────────────────────────────────────────────────
