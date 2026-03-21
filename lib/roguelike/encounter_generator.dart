@@ -5,19 +5,19 @@ import 'relic.dart';
 
 EnemyType _pickEnemyType(Random rng, int floor) {
   if (floor >= 3) {
-    const types = [EnemyType.sentinel, EnemyType.specter, EnemyType.orbiter, EnemyType.anchor];
-    return types[rng.nextInt(types.length)];
+    return [EnemyType.sentinel, EnemyType.specter, EnemyType.orbiter, EnemyType.anchor][rng.nextInt(4)];
+  } else if (floor >= 2) {
+    return [EnemyType.sentinel, EnemyType.specter, EnemyType.orbiter][rng.nextInt(3)];
   }
   return rng.nextBool() ? EnemyType.sentinel : EnemyType.specter;
 }
 
-/// Generates a 12×10 encounter arena for the given floor depth and seed.
-/// The marble enters at the left edge (gx=0) and exits at the right (gx=11),
-/// both at the vertical centre (gy=5).
+/// Generates an encounter arena for the given floor depth and seed.
+/// Arena size scales with floor depth.
 EncounterData generateEncounter(int floor, int seed, RelicType reward) {
   final rng = Random(seed);
-  const w = 12;
-  const h = 10;
+  final w = (12 + floor * 0.8).floor().clamp(12, 16);
+  final h = (10 + floor * 0.4).floor().clamp(10, 12);
 
   final tiles = <String>{};
   for (int gx = 0; gx < w; gx++) {
@@ -26,8 +26,8 @@ EncounterData generateEncounter(int floor, int seed, RelicType reward) {
     }
   }
 
-  // Punch 2×2 obstacle holes — scales with floor depth.
-  final numObstacles = (1 + floor * 0.4).floor().clamp(1, 4);
+  // Punch 2x2 obstacle holes — scales with floor depth.
+  final numObstacles = (2 + floor * 0.6).floor().clamp(2, 5);
   for (int i = 0; i < numObstacles; i++) {
     final ox = 2 + rng.nextInt(w - 5);
     final oy = 1 + rng.nextInt(h - 3);
@@ -39,15 +39,15 @@ EncounterData generateEncounter(int floor, int seed, RelicType reward) {
   }
 
   // Entry and exit are always passable.
-  const entryGx = 0;
-  const entryGy = h ~/ 2;
-  const exitGx = w - 1;
-  const exitGy = h ~/ 2;
+  final entryGx = 0;
+  final entryGy = h ~/ 2;
+  final exitGx = w - 1;
+  final exitGy = h ~/ 2;
   tiles.add('$entryGx,$entryGy');
   tiles.add('$exitGx,$exitGy');
 
   // Enemies — scale with floor.
-  final numEnemies = (1 + floor * 0.5).floor().clamp(1, 4);
+  final numEnemies = (2 + floor * 0.7).floor().clamp(2, 6);
   final enemies = <EnemySpawn>[];
   for (int i = 0; i < numEnemies; i++) {
     final type = _pickEnemyType(rng, floor);

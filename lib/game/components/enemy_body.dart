@@ -32,7 +32,7 @@ class EnemyBody extends BodyComponent {
     final shape = CircleShape()..radius = _enemyRadius;
 
     final fixtureDef = FixtureDef(shape)
-      ..density = enemyType == EnemyType.anchor ? 5.0 : 1.0
+      ..density = enemyType == EnemyType.anchor ? 8.0 : 1.0
       ..friction = 0.2
       ..restitution = 0.1;
 
@@ -72,11 +72,11 @@ class EnemyAI {
         final diff = marbleWorldPos - _body.worldPosition;
         final dist = diff.length;
         if (dist > 0.1) {
-          _body.body.applyForce(diff.normalized() * (3.5 + dist.clamp(0, 10) * 0.2));
+          _body.body.applyForce(diff.normalized() * (6.0 + dist.clamp(0, 10) * 0.2));
         }
         final vel = _body.body.linearVelocity;
-        if (vel.length > 6.0) {
-          _body.body.linearVelocity = vel.normalized() * 6.0;
+        if (vel.length > 8.5) {
+          _body.body.linearVelocity = vel.normalized() * 8.5;
         }
 
       case EnemyType.specter:
@@ -85,30 +85,30 @@ class EnemyAI {
         var dir = Vector2(cos(angle), sin(angle));
         final toMarble = marbleWorldPos - _body.worldPosition;
         if (toMarble.length > 0.1) {
-          dir += toMarble.normalized() * 0.3;
+          dir += toMarble.normalized() * 0.5;
           dir.normalize();
         }
-        _body.body.applyLinearImpulse(dir * 4.5);
+        _body.body.applyLinearImpulse(dir * 6.5);
         final vel = _body.body.linearVelocity;
-        if (vel.length > 9.0) {
-          _body.body.linearVelocity = vel.normalized() * 9.0;
+        if (vel.length > 11.0) {
+          _body.body.linearVelocity = vel.normalized() * 11.0;
         }
 
       case EnemyType.orbiter:
         _nextTick = 0.05;
         final toMarble = marbleWorldPos - _body.worldPosition;
         final dist = toMarble.length;
-        const targetRadius = 6.0; // ~3 grid tiles
+        const targetRadius = 4.5; // tighter orbit
 
         if (dist > 0.1) {
           final tangent = Vector2(-toMarble.y, toMarble.x).normalized();
           final radial = toMarble.normalized() * (dist - targetRadius) * 0.5;
-          _body.body.applyForce(tangent * 4.0 + radial);
+          _body.body.applyForce(tangent * 5.0 + radial);
         }
 
         final oVel = _body.body.linearVelocity;
-        if (oVel.length > 7.0) {
-          _body.body.linearVelocity = oVel.normalized() * 7.0;
+        if (oVel.length > 8.0) {
+          _body.body.linearVelocity = oVel.normalized() * 8.0;
         }
 
       case EnemyType.anchor:
@@ -117,11 +117,11 @@ class EnemyAI {
         final diff = target - _body.worldPosition;
         final aDist = diff.length;
         if (aDist > 0.5) {
-          _body.body.applyForce(diff.normalized() * 2.0);
+          _body.body.applyForce(diff.normalized() * 3.5);
         }
         final aVel = _body.body.linearVelocity;
-        if (aVel.length > 3.0) {
-          _body.body.linearVelocity = aVel.normalized() * 3.0;
+        if (aVel.length > 4.0) {
+          _body.body.linearVelocity = aVel.normalized() * 4.0;
         }
     }
   }
