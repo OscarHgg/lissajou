@@ -881,6 +881,9 @@ class OrbfallGame extends Forge2DGame with TapCallbacks {
       return;
     }
 
+    // Once lost, just let the animation play — don't trigger level complete.
+    if (_phase == GamePhase.lost) return;
+
     // Descent fall: when animation completes, advance to next floor.
     if (_isoWorld?.marble?.state == MarbleState.done) {
       _setPhase(GamePhase.complete);
