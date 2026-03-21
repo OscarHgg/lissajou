@@ -88,12 +88,19 @@ RogueFloorResult generateRogueFloor(int floor, int seed) {
     ));
   }
 
+  // Exit descent hole at the end room center (replaces goal tile).
+  descentHoles.add(DescentHole(
+    gx: goalGX,
+    gy: goalGY,
+    isExit: true,
+  ));
+
   final levelData = LevelData(
     id: 'rogue_floor_$floor',
     name: 'Floor ${floor + 1}',
     hint: '',
     marbleStart: Vector2(marbleGX * 2.0, marbleGY * 2.0),
-    goalPosition: Vector2(goalGX * 2.0, goalGY * 2.0),
+    goalPosition: Vector2(-999.0, -999.0), // sentinel — no goal tile
     parTimeSeconds: 50 + floor * 10,
     islandSeed: seed,
     customTiles: tiles,
@@ -135,12 +142,15 @@ RogueFloorResult _generateFloor0() {
   // Exit room — flat again (gz = 0)
   _carveRoomWithHeight(tiles, tileHeights, const _Rect(16, -1, 4, 3), 0.0);
 
+  // Exit descent hole at the end room center (replaces goal tile).
+  const exitHole = DescentHole(gx: 18, gy: 0, isExit: true);
+
   final levelData = LevelData(
     id: 'rogue_floor_0',
     name: 'Floor 1',
     hint: 'Tilt to roll. Reach the glowing edge.',
     marbleStart: Vector2(2.0 * 2.0, 0.0 * 2.0),
-    goalPosition: Vector2(18.0 * 2.0, 0.0 * 2.0),
+    goalPosition: Vector2(-999.0, -999.0), // sentinel — no goal tile
     parTimeSeconds: 60,
     islandSeed: 0,
     customTiles: tiles,
@@ -148,7 +158,7 @@ RogueFloorResult _generateFloor0() {
     useGyroscope: true,
   );
 
-  return RogueFloorResult(levelData: levelData, descentHoles: []);
+  return RogueFloorResult(levelData: levelData, descentHoles: [exitHole]);
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

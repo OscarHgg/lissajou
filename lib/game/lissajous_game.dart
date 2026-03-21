@@ -422,8 +422,16 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
 
   void _tickDescending(double dt) {
     if (_isoWorld!.marble?.state == MarbleState.done) {
-      _enterEncounter(_pendingDescentHole!);
+      final hole = _pendingDescentHole!;
       _pendingDescentHole = null;
+      if (hole.isExit) {
+        // Exit hole — advance to next floor.
+        _setPhase(GamePhase.complete);
+        onLevelComplete?.call(_elapsedTime, _starsForTime(_elapsedTime));
+      } else {
+        // Encounter hole — enter the encounter arena.
+        _enterEncounter(hole);
+      }
     }
   }
 
@@ -463,9 +471,9 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       }
     }
 
-    // Goal detection.
+    // Goal detection (skipped when no goal tile — roguelike uses exit descent holes).
     final goal = _isoWorld!.goal;
-    if (goal != null && goal.marbleInRange(pos)) {
+    if (goal != null && _goalWorldPos != null && goal.marbleInRange(pos)) {
       if (_useGyroscope) {
         // Roguelike hole goal: fall straight in, then advance floor.
         _heldTapGrid = null;
@@ -736,7 +744,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   void _enterEncounter(DescentHole hole) {
     _activeEncounter = hole;
 
-    final enc = generateEncounter(0, hole.encounterSeed, hole.reward);
+    final enc = generateEncounter(0, hole.encounterSeed, hole.reward!);
 
     // Swap tile set and floor visuals.
     _islandTiles = enc.tiles;
@@ -843,7 +851,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       marbleBody.body.linearVelocity.setZero();
       final hole = _activeEncounter!;
       _setPhase(GamePhase.complete); // pause physics
-      onEncounterCleared?.call(hole, hole.reward);
+      onEncounterCleared?.call(hole, hole.reward!);
     }
   }
 
@@ -988,22 +996,28 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     // Depth-sort so tiles at different gz levels render correctly.
     _isoWorld!.floors.sort((a, b) => a.depth.compareTo(b.depth));
 
-    // Goal — gyro levels render as a hole; others as the standard teal glow.
-    final goalGxI = (data.goalPosition.x / 2).round();
-    final goalGyI = (data.goalPosition.y / 2).round();
-    _isoWorld!.goal = GoalTile(
-        wx: data.goalPosition.x,
-        wy: data.goalPosition.y,
-        gz: _tileHeights['$goalGxI,$goalGyI'] ?? 0.0,
-        isHole: _useGyroscope);
-    _goalWorldPos = data.goalPosition.clone();
-    // On gyro floors the goal is a hollow pit — remove its floor tile so
-    // adjacent tiles frame the opening naturally (same as descent holes).
-    if (_useGyroscope) {
-      final goalGx = (data.goalPosition.x / 2).round();
-      final goalGy = (data.goalPosition.y / 2).round();
-      _isoWorld!.floors.removeWhere(
-          (f) => f.gx.round() == goalGx && f.gy.round() == goalGy);
+    // Goal — sentinel (-999) means no goal tile (roguelike floors use exit
+    // descent holes instead).
+    if (data.goalPosition.x > -900) {
+      final goalGxI = (data.goalPosition.x / 2).round();
+      final goalGyI = (data.goalPosition.y / 2).round();
+      _isoWorld!.goal = GoalTile(
+          wx: data.goalPosition.x,
+          wy: data.goalPosition.y,
+          gz: _tileHeights['$goalGxI,$goalGyI'] ?? 0.0,
+          isHole: _useGyroscope);
+      _goalWorldPos = data.goalPosition.clone();
+      // On gyro floors the goal is a hollow pit — remove its floor tile so
+      // adjacent tiles frame the opening naturally (same as descent holes).
+      if (_useGyroscope) {
+        final goalGx = (data.goalPosition.x / 2).round();
+        final goalGy = (data.goalPosition.y / 2).round();
+        _isoWorld!.floors.removeWhere(
+            (f) => f.gx.round() == goalGx && f.gy.round() == goalGy);
+      }
+    } else {
+      _isoWorld!.goal = null;
+      _goalWorldPos = null;
     }
 
     // Marble
