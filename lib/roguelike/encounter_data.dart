@@ -1,6 +1,7 @@
 import 'package:flame_forge2d/flame_forge2d.dart';
 import '../levels/level_data.dart';
 import 'relic.dart';
+import 'relic_school.dart';
 
 enum EnemyType { sentinel, specter, orbiter, anchor }
 
@@ -21,12 +22,17 @@ class DescentHole {
   final RelicType? reward; // null for exit holes
   final bool isExit;
 
+  /// Non-null only for Floor 0 school showcase holes — grants the starter
+  /// relic from the chosen school when the marble falls in.
+  final RelicSchool? starterSchool;
+
   const DescentHole({
     required this.gx,
     required this.gy,
     this.encounterSeed = 0,
     this.reward,
     this.isExit = false,
+    this.starterSchool,
   });
 }
 

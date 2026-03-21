@@ -37,6 +37,12 @@ class LevelData {
   /// Keys are "$gx,$gy" in grid coordinates.
   final Set<String>? bridgeTiles;
 
+  /// Crumbling tiles that fall away after the marble rolls over them.
+  final List<CrumblingTileData>? crumblingTiles;
+
+  /// Tile keys for the Wave Path on Floor 0 — used to create a demo wave field.
+  final Set<String>? waveTileKeys;
+
   LevelData({
     required this.id,
     required this.name,
@@ -52,6 +58,8 @@ class LevelData {
     this.marbleLinearDamping,
     this.useInterference = false,
     this.bridgeTiles,
+    this.crumblingTiles,
+    this.waveTileKeys,
   });
 }
 
@@ -105,4 +113,14 @@ Map<String, double> mergeHeights(List<Map<String, double>> maps) {
     result.addAll(m);
   }
   return result;
+}
+
+/// Data for a crumbling tile — a floor tile that falls away after the marble
+/// rolls over it.
+class CrumblingTileData {
+  final int gx;
+  final int gy;
+  final double gz;
+
+  const CrumblingTileData({required this.gx, required this.gy, required this.gz});
 }
