@@ -6,6 +6,7 @@ import 'roguelike/encounter_data.dart';
 import 'roguelike/maze_generator.dart';
 import 'roguelike/relic.dart';
 import 'roguelike/relic_offering.dart';
+import 'roguelike/relic_school.dart';
 import 'roguelike/run_state.dart';
 import 'ui/encounter_result_overlay.dart';
 import 'ui/relic_select_overlay.dart';
@@ -74,6 +75,18 @@ class _GameRootState extends State<GameRoot> {
   void _onLevelComplete(double elapsed, int stars) {
     if (!mounted) return;
     final run = _runState!;
+
+    // Floor 0 school showcase: grant the starter relic and skip relic selection.
+    final starterSchool = _game.pendingStarterSchool;
+    if (starterSchool != null) {
+      _game.pendingStarterSchool = null;
+      final starterRelic = _starterRelicForSchool(starterSchool);
+      run.collectRelic(starterRelic);
+      _game.updateRelics(run.relics);
+      _advanceRoguelikeFloor();
+      return;
+    }
+
     final offer = buildRelicOffer(
       owned: run.relics,
       seed: run.floorSeed ^ 0xABCD,
@@ -82,6 +95,17 @@ class _GameRootState extends State<GameRoot> {
       _pendingRelicOffer = offer;
       _showRelicSelect = true;
     });
+  }
+
+  /// Maps each school to its designated starter relic.
+  RelicType _starterRelicForSchool(RelicSchool school) {
+    return switch (school) {
+      RelicSchool.wave   => RelicType.rippleShield,
+      RelicSchool.steel  => RelicType.kineticHarvest,
+      RelicSchool.ghost  => RelicType.slipperySurface,
+      RelicSchool.nature => RelicType.vineBridge,
+      RelicSchool.legendary => RelicType.rippleShield, // fallback; unreachable
+    };
   }
 
   void _onRelicSelected(RelicType type) {

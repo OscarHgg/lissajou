@@ -11,6 +11,7 @@ import '../roguelike/relic.dart';
 import '../roguelike/relic_school.dart';
 import '../roguelike/synergy_manager.dart';
 import 'components/bridge_tile.dart';
+import 'components/crumbling_tile.dart';
 import 'components/descent_hole_tile.dart';
 import 'components/enemy_body.dart';
 import 'components/floor_tile.dart';
@@ -43,6 +44,9 @@ class IsoWorld {
   /// Visual markers for descent holes — reuse GoalTile(isHole:true) so they
   /// render identically to the level exit and depth-sort correctly.
   final List<GoalTile> descentGoalTiles = [];
+
+  /// Crumbling tile visuals — rendered alongside floor tiles.
+  final List<CrumblingTile> crumblingTiles = [];
 
   /// Enemy visuals rendered after the marble each frame.
   final List<EnemyRenderer> enemyRenderers = [];
@@ -82,6 +86,7 @@ class IsoWorld {
     waveFieldB?.update(dt);
     for (final b in bridgeTiles) { b.update(dt); }
     for (final g in descentGoalTiles) { g.update(dt); }
+    for (final c in crumblingTiles) { c.update(dt); }
   }
 
   void render(Canvas canvas) {
@@ -162,6 +167,12 @@ class IsoWorld {
     for (final f in floors) {
       if (isFalling && f.depth > marbleVD!) continue;
       drawTile(f);
+    }
+
+    // Crumbling tiles — rendered at same depth as floor tiles.
+    for (final c in crumblingTiles) {
+      if (c.state == CrumbleState.fallen) continue;
+      c.renderIso(canvas, offset);
     }
 
     // Goal and descent hole markers: hole-type tiles have no opaque fill so
@@ -281,6 +292,14 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   // Tile chisel (tileChisel relic): 3 removals per run.
   int _chiselCharges = 3;
 
+  // ── Crumbling tiles ───────────────────────────────────────────────────────
+  final List<CrumblingTile> _crumblingTiles = [];
+  final Map<String, CrumblingTile> _crumblingTileMap = {};
+
+  // ── Floor 0 wave field demo ───────────────────────────────────────────────
+  Set<String>? _waveTileKeys;
+  double _waveExciteTimer = 0;
+
   // ── 2-sync passive effect state ──────────────────────────────────────────
   // Ghost 2-sync: enemies lose tracking after marble is hit.
   double _ghostTrackingLostTimer = 0.0;
@@ -290,6 +309,10 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   final Map<String, double> _slowedTiles = {};
 
   void Function(DescentHole hole, RelicType reward)? onEncounterCleared;
+
+  /// Set after marble falls into a Floor 0 school showcase hole.
+  /// main.dart reads this to grant the starter relic before advancing.
+  RelicSchool? pendingStarterSchool;
 
   /// Call at the start of a new roguelike run to reset run-scoped state.
   void initRun(List<RelicType> relics) {
@@ -458,6 +481,8 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       final hole = _pendingDescentHole!;
       _pendingDescentHole = null;
       if (hole.isExit) {
+        // Store starterSchool for Floor 0 school showcase holes.
+        pendingStarterSchool = hole.starterSchool;
         // Exit hole — advance to next floor.
         _setPhase(GamePhase.complete);
         onLevelComplete?.call(_elapsedTime, _starsForTime(_elapsedTime));
@@ -617,6 +642,44 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
             _interferenceCharges < _maxCharges) {
           _chargeRefillTimer -= _chargeRefillTime;
           _interferenceCharges++;
+        }
+      }
+    }
+
+    // Crumbling tiles: trigger when marble is on them, remove when timer expires.
+    if (_crumblingTiles.isNotEmpty) {
+      final mgx = (pos.x / 2).round();
+      final mgy = (pos.y / 2).round();
+      final key = '$mgx,$mgy';
+      final ct = _crumblingTileMap[key];
+      if (ct != null && ct.state == CrumbleState.idle) {
+        ct.trigger();
+      }
+      // Check all triggered tiles for expiration.
+      for (int i = _crumblingTiles.length - 1; i >= 0; i--) {
+        final c = _crumblingTiles[i];
+        if (c.update(dt)) {
+          // Tile has fallen — remove from island and render lists.
+          _islandTiles.remove(c.key);
+          _tileHeights.remove(c.key);
+          _crumblingTileMap.remove(c.key);
+        }
+      }
+    }
+
+    // Floor 0 wave field demo: excite random wave path tiles periodically.
+    if (_waveTileKeys != null && _waveTileKeys!.isNotEmpty) {
+      final wfDemo = _isoWorld?.waveField;
+      if (wfDemo != null) {
+        _waveExciteTimer += dt;
+        if (_waveExciteTimer >= 0.5) {
+          _waveExciteTimer -= 0.5;
+          final keys = _waveTileKeys!.toList();
+          final rk = keys[Random().nextInt(keys.length)];
+          final comma = rk.indexOf(',');
+          final egx = int.parse(rk.substring(0, comma));
+          final egy = int.parse(rk.substring(comma + 1));
+          wfDemo.excite(egx, egy, -120.0);
         }
       }
     }
@@ -1164,6 +1227,11 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _goalWorldPos        = null;
     _isoWorld!.floors.clear();
     _isoWorld!.bridgeTiles.clear();
+    _isoWorld!.crumblingTiles.clear();
+    _crumblingTiles.clear();
+    _crumblingTileMap.clear();
+    _waveTileKeys = null;
+    _waveExciteTimer = 0;
     _isoWorld!.tileHeights = {};
     _isoWorld!.goal      = null;
     _isoWorld!.marble    = null;
@@ -1223,6 +1291,21 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     // Depth-sort so tiles at different gz levels render correctly.
     _isoWorld!.floors.sort((a, b) => a.depth.compareTo(b.depth));
 
+    // Build crumbling tiles — replace the corresponding floor tiles with
+    // amber-tinted visuals that fall away when the marble rolls over them.
+    if (data.crumblingTiles != null) {
+      for (final ctd in data.crumblingTiles!) {
+        final ct = CrumblingTile(ctd.gx.toDouble(), ctd.gy.toDouble(), ctd.gz);
+        _crumblingTiles.add(ct);
+        _crumblingTileMap[ct.key] = ct;
+        _isoWorld!.crumblingTiles.add(ct);
+        // Remove the regular floor tile at this position so only the crumbling
+        // version renders.
+        _isoWorld!.floors.removeWhere(
+            (f) => f.gx.round() == ctd.gx && f.gy.round() == ctd.gy);
+      }
+    }
+
     // Goal — sentinel (-999) means no goal tile (roguelike floors use exit
     // descent holes instead).
     if (data.goalPosition.x > -900) {
@@ -1265,10 +1348,15 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _rampForce = _hasRelic(RelicType.denseCore) ? _baseRampForce * 0.5 : _baseRampForce;
     _waveExciteMultiplier = _hasRelic(RelicType.resonantSkin) ? 1.5 : 1.0;
 
+    // Store Floor 0 wave tile keys for demo excitation pulses.
+    _waveTileKeys = data.waveTileKeys;
+
     // Wave field — hand-crafted levels always get waves; gyro levels only if
     // the player has collected Wave-school relics (synergy unlocks the field).
+    // Floor 0 always gets a wave field if wave tile keys are present.
     final bool createWaveField = !data.useGyroscope ||
-        synergy.schoolCount(RelicSchool.wave) > 0;
+        synergy.schoolCount(RelicSchool.wave) > 0 ||
+        data.waveTileKeys != null;
     if (createWaveField) {
       if (data.useInterference) {
         // Include bridge tiles in the wave field so pulses can propagate
