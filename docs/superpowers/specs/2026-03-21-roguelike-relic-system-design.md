@@ -66,7 +66,7 @@ Cross-school mixing is allowed — but synergies only trigger within a school. T
 
 | Relic | Effect |
 |-------|--------|
-| **Tremor Core** | Marble constantly vibrates nearby tiles, revealing hidden holes 2 tiles ahead |
+| **Harmonic Pulse** | Marble emits a gentle repulsive wave in a 2-tile radius. Enemies within range are slowly pushed away. Stronger when marble is stationary |
 | **Ripple Shield** | Enemies that touch a rippling tile get knocked back slightly |
 | **Resonant Skin** | Wave push strength +50% (migrated from existing) |
 | **Frequency Lock** | Wave field oscillation slows by 40% — waves travel further before damping |
@@ -77,10 +77,10 @@ Cross-school mixing is allowed — but synergies only trigger within a school. T
 | Relic | Effect |
 |-------|--------|
 | **Dense Core** | Ramp forces halved — marble holds its line (migrated from existing) |
-| **Battering Ram** | Marble deals 2x knockback to enemies on contact; higher speed = more force |
+| **Battering Ram** | Marble deals 2x knockback to enemies on contact; higher speed = more force. Can smash breakable wall blocks |
 | **Iron Cladding** | First enemy hit per encounter is absorbed — marble takes no knockback |
 | **Kinetic Harvest** | Bouncing off walls grants 1s of +30% speed; chain bounces to build momentum |
-| **Magnetism** | Goal tile pulls marble from farther away (migrated from existing) |
+| **Magnetism** | Descent hole pulls marble from farther away (migrated from existing, retargeted from goal to descent hole) |
 | **Ricochet** | After hitting a wall, marble launches a phantom projectile that damages nearest enemy |
 
 ### 2.3 Ghost School (5 relics)
@@ -100,9 +100,9 @@ Cross-school mixing is allowed — but synergies only trigger within a school. T
 | **Grooved Shell** | Marble decelerates faster — easier to stop on target (migrated from existing) |
 | **Root Grip** | Tiles the marble stops on become sticky — enemies crossing them move at 50% speed |
 | **Tile Chisel** | Tap tiles in encounters to destroy them — enemies that walk onto void fall (migrated from existing) |
-| **Overgrowth** | After clearing a floor, one random hole is filled in with a new tile on the next floor |
+| **Vine Bridge** | When the marble rolls toward a 1-tile gap, a vine extends across it. Marble can cross; enemies cannot. Vine retracts 2s after marble leaves. Opens alternate routes |
 | **Bramble Trail** | Marble leaves thorns on the last 5 tiles it crossed; enemies on thorns take damage over time |
-| **Seed Bomb** | When the marble falls, spawn a new tile where it landed — can create bridges over gaps |
+| **Spore Cloud** | Wall bounces release spores on 3 nearest tiles. Enemies on spore tiles are blinded (lose tracking) for 2s. Spores last 4s |
 
 ### 2.5 Legendary Mutations (3, max 1 per run)
 
@@ -110,7 +110,7 @@ Offered around floors 3-4 (once per run, if no mutation held). Choosing a mutati
 
 | Mutation | Effect |
 |----------|--------|
-| **Split Marble** | Control two smaller marbles with same tilt. Both must reach goal. Losing one continues the run with the other; losing both ends it. |
+| **Split Marble** | Control two smaller marbles with same tilt. Both must reach the descent hole. Losing one continues the run with the other; losing both ends it. |
 | **Giant Marble** | 2x size. Crushes enemies on contact. Can't fit through 1-tile corridors. Heavier = slower acceleration. |
 | **Void Marble** | Tiles crumble 2s after the marble leaves them. Creates urgency — can't backtrack. Enemies behind you fall into the void. |
 
@@ -122,7 +122,7 @@ These are emergent — not hard-coded. They arise from individual relic effects 
 - **Echo Chamber + Ripple Shield**: Waves bounce off walls AND push enemies — corridors become kill zones
 - **Split Marble + Afterimage**: Two marbles each leaving decoys — enemies overwhelmed with targets
 - **Giant Marble + Kinetic Harvest**: Massive marble that speeds up off walls — a wrecking ball
-- **Tile Chisel + Seed Bomb**: Reshape the arena — destroy tiles under enemies, create bridges for yourself
+- **Tile Chisel + Vine Bridge**: Reshape the arena — destroy tiles under enemies, bridge gaps for yourself
 - **Fade + Soul Link + Ghost Marble**: Full survival build — go invisible, bait enemies off edges, get revives
 
 ---
@@ -149,7 +149,7 @@ These are emergent — not hard-coded. They arise from individual relic effects 
 - Dangerous for: Ghost (circling means no safe direction to flee)
 
 **Anchor**
-- Behavior: Moves to goal tile, becomes heavy (high mass). Slow but very hard to push
+- Behavior: Moves to descent hole, becomes heavy (high mass). Slow but very hard to push
 - Weak to: Steel (charge attack can displace it)
 - Dangerous for: Wave (too heavy for wave knockback to move)
 
@@ -172,7 +172,7 @@ These are emergent — not hard-coded. They arise from individual relic effects 
 
 **Mimic**
 - Behavior: Disguised as a floor tile. When marble rolls over it, activates as a fast Sentinel (1.5x speed)
-- Weak to: Wave (Tremor Core reveals hidden mimics)
+- Weak to: Wave (Harmonic Pulse reveals mimics — the constant repulsive field disturbs their disguise within 2 tiles)
 - Dangerous for: Ghost (triggers even during phase, fast enough to catch)
 
 ### 3.4 Counter-School Cycle
@@ -198,30 +198,66 @@ Arena size grows slightly with floor. More obstacle holes at higher floors. Corr
 
 ---
 
-## 4. Roguelike Loop
+## 4. Level Progression & Floor 0
 
-### 4.1 Run Flow
+### 4.1 Platform Model
+
+Platforms float in space. Edges may or may not have walls. Platforms can include maze-like layouts with walls creating corridors and dead ends, as well as easier puzzles that gate access to certain areas.
+
+### 4.2 Descent-Only Progression
+
+There are no goal tiles in roguelike mode. **Descent holes are the only way to advance.** Falling through a descent hole triggers the same animation as falling off an unwalled edge: marble drops, screen fades, next level starts with the marble falling from above onto a new platform.
+
+- **Descent hole**: advance to next floor (or trigger encounter)
+- **Falling off unwalled edge**: death (unless Ghost Marble saves you)
+- Visually identical fall animation — the difference is whether you hit a hole (intentional) or the void (death)
+
+### 4.3 Floor 0: School Showcase
+
+Floor 0 is a hand-crafted introductory level with no enemies. A central starting platform branches into 4 paths, each showcasing one school's core mechanic as a mini-puzzle (10-15 tiles each):
+
+**Wave Path**: Rippling tiles create currents that push the marble. Navigate the flow to reach the descent hole.
+- Teaches: waves affect marble movement
+- Starter relic: Ripple Shield
+
+**Steel Path — The Gauntlet**: A corridor with breakable wall blocks obstructing the path. Build speed to smash through them.
+- Teaches: momentum matters, impact is power
+- Starter relic: Kinetic Harvest
+- Note: Breakable walls are a new tile type — Forge2D body destroyed when contact velocity exceeds threshold, isometric debris particles on break
+
+**Ghost Path**: A maze with dead ends and narrow gaps. Find the correct route — wrong turns loop back to the start of the path.
+- Teaches: careful navigation, patience, route-finding
+- Starter relic: Slippery Surface
+
+**Nature Path**: Platforms with gaps between them. Use ramps and momentum to cross gaps and reach the descent hole.
+- Teaches: terrain awareness, gap-crossing
+- Starter relic: Vine Bridge
+
+**Rules:**
+- Player can explore all 4 paths before committing
+- Falling through any path's descent hole locks the choice and grants that school's starter relic
+- The unchosen schools' relics appear in later relic offers, but the starter advantage is set
+
+### 4.4 Run Flow
 
 1. **Start run** — initialize RunState with seed
-2. **Floor 0** — hand-crafted intro layout, no enemies, teaches movement
-3. **Complete floor** → relic offer (pick 1 of 3)
-4. **Generate next floor** — procedural rooms with corridors, descent holes, enemies
-5. **Player reaches goal OR falls into descent hole**
-   - Goal: advance floor → relic offer
-   - Descent hole: encounter arena → clear → relic reward → advance floor
-6. **Floors 3-4**: legendary mutation offered alongside normal relic offer (once per run)
-7. **Continue** until marble falls with no safety net (no Ghost Marble / out of uses)
+2. **Floor 0 (School Showcase)** — pick a school path, get starter relic, descend
+3. **Floor 1+** — procedural rooms with corridors, descent holes, enemies
+4. **Each floor** has 1+ descent holes. Some may trigger encounters (with enemies), others are direct descent
+5. **After each floor** → relic offer (pick 1 of 3)
+6. **Floors 3-4** → legendary mutation offered alongside normal relic offer (once per run)
+7. **Continue** until marble falls off an edge with no safety net
 8. **Run over** → summary screen (floors cleared, relics collected, score)
 
-### 4.2 Relic Offering Rules
+### 4.5 Relic Offering Rules
 
-**After completing a floor (goal):**
+**After descending a floor (no encounter):**
 - Offer 3 relics from the pool
 - Weighted toward the player's existing schools (if you have 1 Wave relic, odds of seeing another increase slightly)
 - Never guaranteed — player might be forced to diversify
 
-**After clearing an encounter (descent hole):**
-- Fixed reward shown before falling in (visible on the hole)
+**After clearing an encounter (descent hole with enemies):**
+- Fixed reward shown before falling in (visible near the hole)
 - Always from a school the player doesn't have yet — encounters tempt diversification
 - Risk/reward: encounters are harder but give breadth
 
@@ -281,17 +317,28 @@ Current `EnemyType` enum has sentinel and specter. Expand to 8 types:
 - Warden needs patrol path + line-of-sight detection + charge state
 - Orbiter needs circular motion + tightening logic
 
-### 5.7 Existing Relic Migration
+### 5.7 New: Breakable Wall Blocks
+
+A new tile type for Steel-focused gameplay:
+- Forge2D body with a health/velocity threshold — destroyed when marble hits with sufficient speed
+- On break: body is removed, isometric debris particles spawn and fall
+- Used in Floor 0 Steel Path and optionally in procedural floors as shortcuts for Steel builds
+
+### 5.8 Existing Relic Migration
 
 | Current Relic | New School | Changes |
 |---------------|------------|---------|
-| Magnetism (LODESTONE) | Steel | No change to effect |
+| Magnetism (LODESTONE) | Steel | Retarget from goal tile to descent hole |
 | Grooved Shell (GRIP) | Nature | No change to effect |
 | Ghost Marble (GHOST) | Ghost | No change to effect |
 | Dense Core (HEAVY) | Steel | No change to effect |
 | Resonant Skin (BOUNCER) | Wave | No change to effect |
 | Steel Marble | — | **Remove** (replaced by Steel 3-sync charge attack) |
 | Tile Chisel | Nature | No change to effect |
+
+### 5.9 Remove: Goal Tile (Roguelike Mode)
+
+Goal tiles are not used in roguelike mode. Descent holes replace them as the level exit. The `GoalTile` component may still be used in the hand-crafted tutorial levels (levels 1-7) if those are kept as a separate mode.
 
 ---
 
@@ -339,11 +386,21 @@ enum EnemyTier { basic, advanced, elite }
 // Splitter needs spawn callback
 ```
 
+### 6.4 Breakable Wall
+
+```dart
+class BreakableWallBlock {
+  final double breakVelocity; // minimum contact velocity to destroy
+  bool isBroken = false;
+  // On break: remove Forge2D body, trigger debris particle effect
+}
+```
+
 ---
 
 ## 7. Testing Strategy
 
 - **Unit tests**: SynergyManager (school counting, threshold detection), relic offering weights, encounter scaling formulas
-- **Integration tests**: relic effect application (each relic modifies physics/behavior correctly), enemy AI behaviors, wave field conditional activation
-- **Playtest scenarios**: full run with each school-focused build, legendary mutation runs, mixed-school runs
+- **Integration tests**: relic effect application (each relic modifies physics/behavior correctly), enemy AI behaviors, wave field conditional activation, breakable wall destruction
+- **Playtest scenarios**: full run with each school-focused build, legendary mutation runs, mixed-school runs, Floor 0 all 4 paths
 - **Performance**: wave field with local radius on a 50-tile floor, 5-enemy encounter frame time
