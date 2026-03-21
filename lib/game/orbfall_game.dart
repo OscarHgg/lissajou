@@ -845,16 +845,26 @@ class OrbfallGame extends Forge2DGame with TapCallbacks {
 
   /// Returns true if the marble is over a valid island tile.
   ///
-  /// Checks the nearest tile to the marble's centre. This correctly detects
-  /// interior holes — the old 2x2 neighbor check was too lenient and let the
-  /// marble float over voids as long as any adjacent tile existed.
+  /// Checks all tiles whose centre is within 0.6 grid units of the marble.
+  /// This gives a small grace zone at tile edges (prevents cheap deaths on
+  /// narrow corridors) while still detecting interior holes (where no valid
+  /// tile is within range).
   bool _marbleOnIsland(Vector2 pos) {
-    final gx = (pos.x / 2).round();
-    final gy = (pos.y / 2).round();
-    final key = '$gx,$gy';
-    if (_islandTiles.contains(key)) return true;
-    final bridge = _bridgeTileMap[key];
-    if (bridge != null && bridge.isActive) return true;
+    final fx = pos.x / 2;
+    final fy = pos.y / 2;
+    const r = 0.6; // tile half-size (0.5) + small grace (0.1)
+    final gx0 = (fx - r).ceil();
+    final gx1 = (fx + r).floor();
+    final gy0 = (fy - r).ceil();
+    final gy1 = (fy + r).floor();
+    for (int gx = gx0; gx <= gx1; gx++) {
+      for (int gy = gy0; gy <= gy1; gy++) {
+        final key = '$gx,$gy';
+        if (_islandTiles.contains(key)) return true;
+        final bridge = _bridgeTileMap[key];
+        if (bridge != null && bridge.isActive) return true;
+      }
+    }
     return false;
   }
 
