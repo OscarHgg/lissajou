@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'relic_school.dart';
 
 enum RelicType {
@@ -111,12 +110,3 @@ const List<Relic> relicPool = [
 ];
 
 Relic relicFor(RelicType t) => relicPool.firstWhere((r) => r.type == t);
-
-/// Pick up to 3 relics from the pool that are not yet collected.
-/// Uses [seed] for deterministic shuffling.
-List<Relic> pickRelicOffer(List<RelicType> owned, int seed) {
-  final available = relicPool.where((r) => !owned.contains(r.type)).toList();
-  if (available.isEmpty) return [];
-  available.shuffle(Random(seed));
-  return available.take(3).toList();
-}
