@@ -281,6 +281,14 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   // Tile chisel (tileChisel relic): 3 removals per run.
   int _chiselCharges = 3;
 
+  // ── 2-sync passive effect state ──────────────────────────────────────────
+  // Ghost 2-sync: enemies lose tracking after marble is hit.
+  double _ghostTrackingLostTimer = 0.0;
+  Vector2? _lastMarblePosBeforeHit;
+
+  // Nature 2-sync: tiles the marble crosses slow enemies.
+  final Map<String, double> _slowedTiles = {};
+
   void Function(DescentHole hole, RelicType reward)? onEncounterCleared;
 
   /// Call at the start of a new roguelike run to reset run-scoped state.
@@ -464,6 +472,8 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _elapsedTime += dt;
     final marbleBody = _marbleBody;
     if (marbleBody == null) return;
+    // Clear wall bounce flag each frame (consumed by encounter tick for Steel 2-sync).
+    marbleBody.wallBounced = false;
 
     final pos = marbleBody.worldPosition;
     final renderer = _isoWorld!.marble;
@@ -487,12 +497,26 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       return;
     }
 
-    // Magnetism relic: apply a gentle pull toward the goal when nearby.
-    if (_hasRelic(RelicType.magnetism) && _goalWorldPos != null) {
-      final diff = _goalWorldPos! - pos;
-      final dist = diff.length;
-      if (dist > 0.1 && dist < 14.0) {
-        marbleBody.body.applyForce(diff.normalized() * (5.0 / dist.clamp(1.0, 14.0)));
+    // Magnetism relic: pull toward nearest descent hole (or goal as fallback).
+    if (_hasRelic(RelicType.magnetism)) {
+      Vector2? nearest;
+      double nearestDist = double.infinity;
+      // Prefer descent holes — roguelike floors use these as exits.
+      for (final hole in _holeData) {
+        final holeWorld = Vector2(hole.gx * 2.0, hole.gy * 2.0);
+        final dist = (pos - holeWorld).length;
+        if (dist < nearestDist) {
+          nearestDist = dist;
+          nearest = holeWorld;
+        }
+      }
+      // Fall back to goal position if no descent holes.
+      if (nearest == null && _goalWorldPos != null) {
+        nearest = _goalWorldPos;
+        nearestDist = (pos - _goalWorldPos!).length;
+      }
+      if (nearest != null && nearestDist > 0.1 && nearestDist < 14.0) {
+        marbleBody.body.applyForce((nearest - pos).normalized() * 1.5);
       }
     }
 
@@ -931,9 +955,79 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     if (marbleBody == null) return;
     final pos = marbleBody.worldPosition;
 
+    // Ghost 2-sync: decay tracking-lost timer.
+    if (_ghostTrackingLostTimer > 0) _ghostTrackingLostTimer -= dt;
+
+    // Determine target position for enemy AI (ghost 2-sync feeds a stale pos).
+    final targetPos = (_ghostTrackingLostTimer > 0 && _lastMarblePosBeforeHit != null)
+        ? _lastMarblePosBeforeHit!
+        : pos;
+
     // Update enemy AIs.
     for (final ai in _enemyAIs) {
-      ai.update(dt, pos);
+      ai.update(dt, targetPos);
+    }
+
+    // Wave 2-sync: wave slope force pushes enemies.
+    final wf = _isoWorld?.waveField;
+    if (synergy.hasTwoSync(RelicSchool.wave) && wf != null) {
+      for (final enemy in _enemyBodies) {
+        if (!enemy.isAlive) continue;
+        final force = wf.slopeForce(enemy.worldPosition.x, enemy.worldPosition.y);
+        if (force.length > 0.1) {
+          enemy.body.applyForce(force * 2.0);
+        }
+      }
+    }
+
+    // Steel 2-sync: wall bounces push nearby enemies.
+    if (synergy.hasTwoSync(RelicSchool.steel) && marbleBody.wallBounced) {
+      final mPos = marbleBody.body.position;
+      for (final enemy in _enemyBodies) {
+        if (!enemy.isAlive) continue;
+        final dist = (enemy.worldPosition - mPos).length;
+        if (dist < 4.0) {
+          final pushDir = (enemy.worldPosition - mPos).normalized();
+          enemy.body.applyLinearImpulse(pushDir * 5.0);
+        }
+      }
+      marbleBody.wallBounced = false;
+    }
+
+    // Ghost 2-sync: detect marble-enemy contact — enemies lose tracking.
+    if (synergy.hasTwoSync(RelicSchool.ghost)) {
+      for (final enemy in _enemyBodies) {
+        if (!enemy.isAlive) continue;
+        final dist = (enemy.worldPosition - pos).length;
+        if (dist < marbleRadius + 0.55 + 0.3) {
+          _ghostTrackingLostTimer = 1.5;
+          _lastMarblePosBeforeHit = pos.clone();
+          break;
+        }
+      }
+    }
+
+    // Nature 2-sync: mark tiles the marble crosses, slow enemies on those tiles.
+    if (synergy.hasTwoSync(RelicSchool.nature)) {
+      final mgx = (pos.x / 2).round();
+      final mgy = (pos.y / 2).round();
+      _slowedTiles['$mgx,$mgy'] = 2.0;
+
+      // Decay timers.
+      _slowedTiles.removeWhere((_, t) => t <= 0);
+      for (final key in _slowedTiles.keys.toList()) {
+        _slowedTiles[key] = _slowedTiles[key]! - dt;
+      }
+
+      // Slow enemies on marked tiles.
+      for (final enemy in _enemyBodies) {
+        if (!enemy.isAlive) continue;
+        final egx = (enemy.worldPosition.x / 2).round();
+        final egy = (enemy.worldPosition.y / 2).round();
+        if (_slowedTiles.containsKey('$egx,$egy')) {
+          enemy.body.linearVelocity = enemy.body.linearVelocity * 0.95;
+        }
+      }
     }
 
     // Enemy off-arena detection.
@@ -1096,6 +1190,10 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _activeAbilityEffect  = null;
     _postCountdownPhase   = GamePhase.playing;
     _pendingDescentHole   = null;
+    // 2-sync passive effect cleanup.
+    _ghostTrackingLostTimer = 0.0;
+    _lastMarblePosBeforeHit = null;
+    _slowedTiles.clear();
   }
 
   Future<void> _buildLevel(LevelData data) async {
