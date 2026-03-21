@@ -257,6 +257,7 @@ class OrbfallGame extends Forge2DGame with TapCallbacks {
   double _countdown = 3.0;
   double _elapsedTime = 0;
   int _failCount = 0;
+  double _deathTimer = 0.0;
 
   // Hold-to-charge tap state.
   Vector2? _heldTapGrid;
@@ -526,7 +527,8 @@ class OrbfallGame extends Forge2DGame with TapCallbacks {
       }
       renderer.startFall(marbleBody.linearVelocity.clone());
       _failCount++;
-      _setPhase(GamePhase.lost); // show overlay immediately; marble keeps animating
+      _deathTimer = 1.0;
+      _setPhase(GamePhase.falling);
       return;
     }
 
@@ -869,13 +871,21 @@ class OrbfallGame extends Forge2DGame with TapCallbacks {
   }
 
   void _tickFalling(double dt) {
-    // For goal-fall: when animation completes, advance to next floor.
-    if (_phase == GamePhase.falling &&
-        _isoWorld?.marble?.state == MarbleState.done) {
+    // Death fall: show run-over overlay after a 1s delay.
+    if (_deathTimer > 0) {
+      _deathTimer -= dt;
+      if (_deathTimer <= 0) {
+        _deathTimer = 0;
+        _setPhase(GamePhase.lost);
+      }
+      return;
+    }
+
+    // Descent fall: when animation completes, advance to next floor.
+    if (_isoWorld?.marble?.state == MarbleState.done) {
       _setPhase(GamePhase.complete);
       onLevelComplete?.call(_elapsedTime, _starsForTime(_elapsedTime));
     }
-    // For lost: animation runs via IsoWorld.update — nothing to do here.
   }
 
   // ── Encounter system ────────────────────────────────────────────────────────
@@ -1143,9 +1153,11 @@ class OrbfallGame extends Forge2DGame with TapCallbacks {
       }
     }
 
-    // Marble off-arena → run ends.
+    // Marble off-arena → fall animation, then run ends.
     if (!_marbleOnIsland(pos)) {
-      _setPhase(GamePhase.lost);
+      _isoWorld?.marble?.startFall(_marbleBody!.body.linearVelocity.clone());
+      _deathTimer = 1.0;
+      _setPhase(GamePhase.falling);
       return;
     }
 
