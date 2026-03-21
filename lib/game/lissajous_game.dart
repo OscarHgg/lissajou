@@ -15,7 +15,6 @@ import 'components/floor_tile.dart';
 import 'components/goal_tile.dart';
 import 'components/marble.dart';
 import 'iso_utils.dart';
-import 'resonance_meter.dart';
 import 'wave_field.dart';
 
 // Default ramp gravitational multiplier (may be halved by Heavy relic).
@@ -272,7 +271,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   GamePhase _postCountdownPhase = GamePhase.playing;
   DescentHole? _pendingDescentHole;
 
-  // Steel marble (steelMarble relic): active for a limited duration.
+  // Steel marble (ironCladding relic): active for a limited duration.
   bool _steelActive = false;
   double _steelTimer = 0;
   static const double _steelDuration = 5.0;
@@ -308,11 +307,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   bool        _isMarbleLocked  = false;
   Vector2?    _lockedTileCenter;
 
-  // Resonance — only active when the current level has useResonance = true.
-  ResonanceMeter? _resonanceMeter;
-  double _resonanceMultiplier = 1.0; // captured on tapDown, applied on release
-  double _tapCooldown = 0.0;         // blocks spam; forces rhythmic tap rate
-  double _resonanceFlashTimer = 0.0; // > 0 while in-rhythm flash is visible
+  double _tapCooldown = 0.0;
 
   void Function(GamePhase)? onPhaseChange;
   void Function(double elapsedSeconds, int stars)? onLevelComplete;
@@ -332,12 +327,6 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   int  get interferenceMaxCharges => _maxCharges;
   int  get interferenceNextTap   => _interferenceNextTap; // 0=A, 1=B
 
-  // Resonance getters — used by HudOverlay.
-  bool   get showResonance         => _resonanceMeter != null;
-  double get resonanceCharge       => _resonanceMeter?.charge          ?? 0.0;
-  double get resonanceBeatPhase    => _resonanceMeter?.beatPhase       ?? 0.0;
-  bool   get resonanceLastInRhythm => _resonanceMeter?.lastWasInRhythm ?? false;
-  double get resonanceFlashTimer   => _resonanceFlashTimer;
 
   @override
   Color backgroundColor() => const Color(0xFFCDD9E5);
@@ -394,8 +383,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
         ? _tilt.gravity
         : Vector2.zero();
 
-    if (_tapCooldown > 0)         _tapCooldown         -= dt;
-    if (_resonanceFlashTimer > 0) _resonanceFlashTimer -= dt;
+    if (_tapCooldown > 0) _tapCooldown -= dt;
 
     final iso = _isoWorld;
     if (iso == null) return;
@@ -441,7 +429,6 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
 
   void _tickPlaying(double dt) {
     _elapsedTime += dt;
-    _resonanceMeter?.update(dt);
     final marbleBody = _marbleBody;
     if (marbleBody == null) return;
 
@@ -651,32 +638,11 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       return;
     }
 
-    // Resonance mode: enforce a tap cooldown so spam is impossible.
-    // The cooldown is 70 % of the natural period so the player must wait
-    // at least ~0.5 s between taps — can't spam past the rhythm.
-    if (_resonanceMeter != null) {
-      if (_tapCooldown > 0) return; // too fast — ignore this tap
-      _tapCooldown = ResonanceMeter.naturalPeriod * 0.70;
-    }
-
     _heldTapGrid  = grid;
     _heldDuration = 0;
 
-    // Record tap timing and capture multiplier for the release burst.
-    _resonanceMultiplier = _resonanceMeter?.recordTap() ?? 1.0;
-
-    // Flash when in rhythm so the player gets immediate visual feedback.
-    if (_resonanceMeter != null && _resonanceMeter!.lastWasInRhythm) {
-      _resonanceFlashTimer = 0.35;
-    }
-
-    // Resonance levels use a weaker base (0.22) so random tapping barely moves
-    // the marble.  Only resonance multiplier (up to 4×) provides real force.
-    final baseScale = _resonanceMeter != null ? 0.22 : 1.0;
-
     // Small immediate dip so feedback is instant.
-    wf.excite(grid.x.round(), grid.y.round(),
-        -60.0 * _resonanceMultiplier * baseScale * _waveExciteMultiplier);
+    wf.excite(grid.x.round(), grid.y.round(), -60.0 * _waveExciteMultiplier);
   }
 
   @override
@@ -695,18 +661,10 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     final wf = _isoWorld?.waveField;
     if (wf == null) return;
 
-    if (_resonanceMeter != null) {
-      // Resonance mode: flat quick-tap burst only — no hold power.
-      // The 0.22 base keeps a single off-rhythm tap weak.
-      wf.excite(grid.x.round(), grid.y.round(),
-          -120.0 * _resonanceMultiplier * 0.22 * _waveExciteMultiplier);
-    } else {
-      // Normal mode: hold-to-charge burst.
-      final charge = (_heldDuration * 1.5).clamp(0.0, 1.0);
-      wf.excite(grid.x.round(), grid.y.round(),
-          (-80.0 - charge * 200.0) * _resonanceMultiplier * _waveExciteMultiplier);
-    }
-    _resonanceMultiplier = 1.0;
+    // Hold-to-charge burst.
+    final charge = (_heldDuration * 1.5).clamp(0.0, 1.0);
+    wf.excite(grid.x.round(), grid.y.round(),
+        (-80.0 - charge * 200.0) * _waveExciteMultiplier);
   }
 
   /// Nearest-neighbour gz lookup: if the tile doesn't exist, walk outward in
@@ -968,10 +926,7 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     _magneticTiles        = {};
     _isMarbleLocked       = false;
     _lockedTileCenter     = null;
-    _resonanceMeter       = null;
-    _resonanceMultiplier  = 1.0;
     _tapCooldown          = 0.0;
-    _resonanceFlashTimer  = 0.0;
     _interferenceCharges = _maxCharges;
     _interferenceNextTap = 0;
     _chargeRefillTimer   = 0;
@@ -1068,9 +1023,6 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
     // Relic-derived per-level constants.
     _rampForce = _hasRelic(RelicType.denseCore) ? _baseRampForce * 0.5 : _baseRampForce;
     _waveExciteMultiplier = _hasRelic(RelicType.resonantSkin) ? 1.5 : 1.0;
-
-    // Resonance meter
-    if (data.useResonance) _resonanceMeter = ResonanceMeter();
 
     // Wave field — gyro levels don't use waves; tilt is the sole driver.
     if (!data.useGyroscope) {
