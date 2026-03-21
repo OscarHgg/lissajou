@@ -2,7 +2,7 @@ import 'package:flame_forge2d/flame_forge2d.dart';
 import '../levels/level_data.dart';
 import 'relic.dart';
 
-enum EnemyType { sentinel, specter }
+enum EnemyType { sentinel, specter, orbiter, anchor }
 
 class EnemySpawn {
   final EnemyType type;

@@ -815,7 +815,11 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
       final body = EnemyBody(spawn.gridPos, spawn.type);
       add(body);
       _enemyBodies.add(body);
-      _enemyAIs.add(EnemyAI(body, spawn.type));
+      final ai = EnemyAI(body, spawn.type);
+      if (spawn.type == EnemyType.anchor) {
+        ai.anchorTarget = enc.exitPosition.clone();
+      }
+      _enemyAIs.add(ai);
       _isoWorld!.enemyRenderers.add(EnemyRenderer(body, spawn.type));
     }
 
@@ -911,7 +915,12 @@ class LissajousGame extends Forge2DGame with TapCallbacks {
   }
 
   double _defaultDampingForEnemy(EnemyType type) {
-    return type == EnemyType.sentinel ? 1.5 : 0.8;
+    return switch (type) {
+      EnemyType.sentinel => 1.5,
+      EnemyType.specter => 0.8,
+      EnemyType.orbiter => 0.6,
+      EnemyType.anchor => 3.0,
+    };
   }
 
   bool get isAbilityActive => _activeAbilityEffect != null;
